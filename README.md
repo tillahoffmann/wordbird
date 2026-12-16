@@ -11,7 +11,7 @@ Press a hotkey, speak, and your words are transcribed and pasted into whatever a
 
 ## Getting started
 
-Requires macOS on Apple Silicon (M1+) and Python 3.10+.
+Requires macOS on Apple Silicon (M1+) and Python 3.11+.
 
 ```bash
 # Run with uvx (no install needed)
@@ -86,6 +86,15 @@ Configurable via CLI flags or the dashboard settings:
 --no-fix             Disable LLM post-processing
 --no-server          Don't spawn the API server (run it separately)
 ```
+
+### Transcription models
+
+Any [mlx-audio](https://github.com/Blaizzy/mlx-audio) Parakeet model works, as do Fermion Research's compressed Parakeet derivatives:
+
+- [`FermionResearch/Phonon-2.5-English`](https://huggingface.co/FermionResearch/Phonon-2.5-English) — English, 158 MB download, slightly lower word error rate than Parakeet on the Open ASR Leaderboard
+- [`FermionResearch/Phonon-2.5`](https://huggingface.co/FermionResearch/Phonon-2.5) — 25 European languages with automatic language detection
+
+Phonon models (CC-BY-4.0, derived from NVIDIA's Parakeet TDT 0.6B v3) are unpacked once into `~/.cache/wordbird/phonon` and run on mlx-audio's Parakeet implementation; the `fermion-research` package is not needed.
 
 ## Dashboard
 

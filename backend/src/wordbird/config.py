@@ -10,16 +10,8 @@ Priority (highest to lowest):
 import json
 import logging
 import shutil
-import sys
+import tomllib
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    try:
-        import tomllib
-    except ImportError:
-        import tomli as tomllib  # type: ignore[no-redef]
 
 from wordbird.prompt import DEFAULT_FIX_MODEL, DEFAULT_TRANSCRIPTION_MODEL
 
@@ -70,6 +62,8 @@ KEY_LABELS = {
 TRANSCRIPTION_MODEL_SUGGESTIONS = [
     "mlx-community/parakeet-tdt-0.6b-v2",
     "mlx-community/parakeet-tdt-1.1b",
+    "FermionResearch/Phonon-2.5-English",
+    "FermionResearch/Phonon-2.5",
 ]
 
 FIX_MODEL_SUGGESTIONS = [
