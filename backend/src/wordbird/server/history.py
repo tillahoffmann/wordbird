@@ -1,7 +1,7 @@
 """Transcription history stored in SQLite."""
 
 import sqlite3
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from wordbird.config import DB_PATH, ensure_data_dir
 
@@ -73,7 +73,7 @@ def record(
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                datetime.now(timezone.utc).isoformat(),
+                datetime.now(UTC).isoformat(),
                 raw_text,
                 fixed_text,
                 app_name,
@@ -95,10 +95,10 @@ def _utc_to_local(utc_iso: str) -> str:
     try:
         utc_dt = datetime.fromisoformat(utc_iso)
         if utc_dt.tzinfo is None:
-            utc_dt = utc_dt.replace(tzinfo=timezone.utc)
+            utc_dt = utc_dt.replace(tzinfo=UTC)
         local_dt = utc_dt.astimezone()
         return local_dt.isoformat()
-    except Exception:
+    except (TypeError, ValueError):
         return utc_iso
 
 

@@ -1,6 +1,7 @@
 """Floating overlay HUD for recording/transcription status."""
 
 import collections
+import logging
 import math
 import re
 
@@ -30,6 +31,8 @@ from AppKit import (
     NSWindowStyleMaskBorderless,
     NSWorkspace,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _rgb(r, g, b, a=1.0):
@@ -68,7 +71,7 @@ class Overlay(Foundation.NSObject):
     """Floating pill overlay that shows recording/transcription state."""
 
     def init(self):
-        self = objc.super(Overlay, self).init()
+        self = objc.super(Overlay, self).init()  # noqa: PLW0642 - PyObjC init idiom
         if self is None:
             return None
         self._window = None
@@ -414,7 +417,7 @@ def _frontmost_window_bounds():
                     w, h = float(sm.group(1)), float(sm.group(2))
                     return (x, y, w, h, screen_h - y - h)
     except Exception:
-        pass
+        logger.debug("Accessibility window lookup failed", exc_info=True)
 
     # Fallback: CGWindowList — first layer-0 window for this PID
     windows = Quartz.CGWindowListCopyWindowInfo(
@@ -438,7 +441,7 @@ class WindowHighlight(Foundation.NSObject):
     """Subtle border highlight around the target paste window."""
 
     def init(self):
-        self = objc.super(WindowHighlight, self).init()
+        self = objc.super(WindowHighlight, self).init()  # noqa: PLW0642 - PyObjC init idiom
         if self is None:
             return None
         self._window = None
