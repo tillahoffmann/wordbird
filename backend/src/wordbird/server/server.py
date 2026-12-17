@@ -1,9 +1,12 @@
 """FastAPI server for wordbird — API + ML inference + static frontend."""
 
+import asyncio
+import logging
 import sys
 import webbrowser
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI, File, Form, UploadFile
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +26,8 @@ from wordbird.config import (
 from wordbird.server.history import delete as delete_transcription
 from wordbird.server.history import recent, stats
 from wordbird.server.history import record as record_transcription
+
+logger = logging.getLogger(__name__)
 
 PACKAGE_DIR = Path(__file__).parent
 
@@ -127,7 +132,7 @@ def create_app() -> FastAPI:
             gc.collect()
             mx.clear_cache()
         except Exception:
-            pass
+            logger.debug("Failed to release ML resources", exc_info=True)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -170,8 +175,9 @@ def create_app() -> FastAPI:
         # Only write values that differ from defaults
         data = update.model_dump(exclude_none=True)
         overrides = {k: v for k, v in data.items() if v != DEFAULTS.get(k)}
-        with open(bw_config.CONFIG_PATH, "wb") as f:
-            tomli_w.dump(overrides, f)
+        await asyncio.to_thread(
+            bw_config.CONFIG_PATH.write_text, tomli_w.dumps(overrides), encoding="utf-8"
+        )
 
         # React to a change in post-processing: free the model when disabled,
         # load it when re-enabled (as if it had been active at startup).
@@ -218,8 +224,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/transcribe")
     async def transcribe(
-        audio: UploadFile = File(...),
-        context_content: str = Form(""),
+        audio: Annotated[UploadFile, File()],
+        context_content: Annotated[str, Form()] = "",
     ):
         """Transcribe audio to text (speech-to-text only)."""
         wav_bytes = await audio.read()
@@ -275,12 +281,12 @@ def create_app() -> FastAPI:
 
     @app.post("/api/transcribe/complete")
     async def transcribe_complete(
-        audio: UploadFile = File(...),
-        duration_seconds: float = Form(0.0),
-        app_name: str = Form(""),
-        cwd: str = Form(""),
-        context_content: str = Form(""),
-        no_fix: bool = Form(False),
+        audio: Annotated[UploadFile, File()],
+        duration_seconds: Annotated[float, Form()] = 0.0,
+        app_name: Annotated[str, Form()] = "",
+        cwd: Annotated[str, Form()] = "",
+        context_content: Annotated[str, Form()] = "",
+        no_fix: Annotated[bool, Form()] = False,
     ):
         """Transcribe + postprocess + record history in one call.
 
@@ -460,6 +466,6 @@ def open_dashboard(hash: str | None = None):
         if resp.status_code == 200:
             webbrowser.open(f"{VITE_DEV_URL}{suffix}")
             return
-    except Exception:
-        pass
+    except httpx.HTTPError:
+        pass  # Vite dev server not running
     webbrowser.open(f"{server_url()}{suffix}")

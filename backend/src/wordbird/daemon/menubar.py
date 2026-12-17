@@ -1,11 +1,14 @@
 """macOS menu bar icon with state indicators."""
 
+import logging
 from enum import Enum, auto
 from pathlib import Path
 
 import AppKit
 import Foundation
 import objc
+
+logger = logging.getLogger(__name__)
 
 
 class State(Enum):
@@ -94,7 +97,7 @@ class MenuBar(AppKit.NSObject):
     """Manages a menu bar status item that reflects recording state."""
 
     def init(self):
-        self = objc.super(MenuBar, self).init()
+        self = objc.super(MenuBar, self).init()  # noqa: PLW0642 - PyObjC init idiom
         if self is None:
             return None
         self._on_quit = None
@@ -294,6 +297,7 @@ class MenuBar(AppKit.NSObject):
         try:
             devices, selected_id = self._list_mics()
         except Exception:
+            logger.debug("Failed to list microphones", exc_info=True)
             devices, selected_id = [], None
 
         if not devices:
@@ -335,12 +339,12 @@ class MenuBar(AppKit.NSObject):
             self._on_select_mic(device_id)
 
         # Persist: store device name (not ID, since IDs change)
+        import sounddevice as sd
+        import tomli_w
+
+        from wordbird.config import CONFIG_PATH, load_config
+
         try:
-            import sounddevice as sd
-            import tomli_w
-
-            from wordbird.config import CONFIG_PATH, load_config
-
             cfg = load_config()
             if device_id is not None:
                 cfg["mic_device"] = sd.query_devices(device_id)["name"]
@@ -348,8 +352,8 @@ class MenuBar(AppKit.NSObject):
                 cfg.pop("mic_device", None)
             with CONFIG_PATH.open("wb") as f:
                 tomli_w.dump(cfg, f)
-        except Exception:
-            pass
+        except (OSError, ValueError, sd.PortAudioError) as e:
+            print(f"   ⚠️  Failed to save microphone choice: {e}")
 
     def copyLast_(self, sender):
         from wordbird.server.history import recent

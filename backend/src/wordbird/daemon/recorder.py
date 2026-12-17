@@ -1,5 +1,6 @@
 """Microphone recording using sounddevice."""
 
+import contextlib
 import io
 import threading
 import wave
@@ -51,7 +52,7 @@ class Recorder:
                 return sd.query_devices(self._device_id)["name"]
             device = sd.query_devices(kind="input")
             return device["name"] if device else None
-        except Exception:
+        except (sd.PortAudioError, ValueError):
             return None
 
     def set_device(self, device_id: int | None):
@@ -89,7 +90,7 @@ class Recorder:
                         }
                     )
             return result
-        except Exception:
+        except (sd.PortAudioError, ValueError):
             return []
 
     def start(self):
@@ -106,11 +107,9 @@ class Recorder:
 
             # Reinitialize PortAudio to pick up device changes
             # (e.g., AirPods connecting, USB mic plugging in)
-            try:
+            with contextlib.suppress(sd.PortAudioError):
                 sd._terminate()
                 sd._initialize()
-            except Exception:
-                pass
 
             try:
                 self._stream = sd.InputStream(
@@ -123,7 +122,7 @@ class Recorder:
                 )
                 self._stream.start()
                 self._recording = True
-            except Exception as e:
+            except (sd.PortAudioError, ValueError) as e:
                 print(f"   ⚠️  Mic open failed: {e}")
                 self._stream = None
 

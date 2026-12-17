@@ -1,5 +1,6 @@
 """Detect the focused app and resolve project context."""
 
+import contextlib
 import json
 import logging
 import os
@@ -33,6 +34,7 @@ def get_terminal_cwd() -> str | None:
                 "-e",
                 'tell application "Terminal" to tty of selected tab of front window',
             ],
+            check=False,
             capture_output=True,
             text=True,
             timeout=5,
@@ -45,6 +47,7 @@ def get_terminal_cwd() -> str | None:
 
         ps = subprocess.run(
             ["ps", "-t", tty_short, "-o", "pid=,comm="],
+            check=False,
             capture_output=True,
             text=True,
             timeout=5,
@@ -66,6 +69,7 @@ def get_terminal_cwd() -> str | None:
 
         lsof = subprocess.run(
             ["lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=5,
@@ -85,6 +89,7 @@ def _is_child_of(child_pid: int, parent_pid: int) -> bool:
     try:
         result = subprocess.run(
             ["ps", "-o", "ppid=", "-p", str(child_pid)],
+            check=False,
             capture_output=True,
             text=True,
             timeout=2,
@@ -180,17 +185,16 @@ def _cleanup_stale_contexts():
                 path.unlink()
                 logger.debug("Cleaned up stale context: %s (pid %d)", path.name, pid)
         except Exception:
-            try:
+            logger.debug("Removing unreadable context %s", path.name, exc_info=True)
+            with contextlib.suppress(OSError):
                 path.unlink()
-            except Exception:
-                pass
 
 
 def _read_wordbird_md_from_disk(workspace: str) -> str | None:
     """Read WORDBIRD.md from a workspace directory on disk."""
     try:
         return (Path(workspace) / "WORDBIRD.md").read_text()
-    except Exception:
+    except (OSError, UnicodeDecodeError):
         return None
 
 
@@ -218,7 +222,8 @@ def _read_editor_contexts(frontmost_pid: int) -> tuple[str | None, str | None]:
             continue
         try:
             data = json.loads(path.read_text())
-        except Exception:
+        except (OSError, ValueError):
+            logger.debug("Failed to read %s", path, exc_info=True)
             continue
 
         ctx_pid = data.get("pid")

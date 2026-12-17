@@ -148,9 +148,7 @@ def _cmd_start(args):
         cmd += ["--toggle-key", overrides["toggle_key"]]
 
     ensure_data_dir()
-    log_file = open(LOG_PATH, "a")
-
-    try:
+    with open(LOG_PATH, "a") as log_file:
         proc = subprocess.Popen(
             cmd,
             stdout=log_file,
@@ -158,8 +156,6 @@ def _cmd_start(args):
             stdin=subprocess.DEVNULL,
             start_new_session=True,
         )
-    finally:
-        log_file.close()
 
     try:
         proc.wait(timeout=2)

@@ -5,7 +5,8 @@ import signal
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+import wave
+from datetime import UTC, datetime
 from pathlib import Path
 
 import AppKit
@@ -64,6 +65,7 @@ def _get_system_muted() -> bool | None:
     try:
         result = subprocess.run(
             ["osascript", "-e", "output muted of (get volume settings)"],
+            check=False,
             capture_output=True,
             text=True,
             timeout=2,
@@ -71,7 +73,7 @@ def _get_system_muted() -> bool | None:
         if result.returncode != 0:
             return None
         return result.stdout.strip() == "true"
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return None
 
 
@@ -83,10 +85,11 @@ def _set_system_muted(muted: bool):
         val = "true" if muted else "false"
         subprocess.run(
             ["osascript", "-e", f"set volume output muted {val}"],
+            check=False,
             capture_output=True,
             timeout=2,
         )
-    except Exception as e:
+    except (OSError, subprocess.SubprocessError) as e:
         print(f"   ⚠️  Failed to {'mute' if muted else 'unmute'} audio: {e}")
 
 
@@ -202,7 +205,7 @@ class Daemon:
         try:
             resp = httpx.get(f"{self._server_url}/api/health", timeout=2)
             resp.raise_for_status()
-        except Exception:
+        except httpx.HTTPError:
             print("   ❌ Server not reachable, cannot record.")
             self.overlay.show_error("Server not reachable")
             return
@@ -229,8 +232,8 @@ class Daemon:
                 httpx.post(
                     f"{self._server_url}/api/models/transcription/load", timeout=120
                 )
-            except Exception:
-                pass
+            except httpx.HTTPError as e:
+                print(f"   ⚠️  Failed to warm up transcription model: {e}")
             self._stt_warm.set()
 
         def _warm_fix():
@@ -238,8 +241,8 @@ class Daemon:
                 httpx.post(
                     f"{self._server_url}/api/models/postprocess/load", timeout=120
                 )
-            except Exception:
-                pass
+            except httpx.HTTPError as e:
+                print(f"   ⚠️  Failed to warm up post-processing model: {e}")
             self._fix_warm.set()
 
         threading.Thread(target=_warm_stt, daemon=True).start()
@@ -399,13 +402,11 @@ class Daemon:
                     import soundfile as sf
 
                     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
-                    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+                    ts = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
                     audio_filename = f"{ts}_{uuid.uuid4().hex[:8]}.ogg"
                     audio_path = AUDIO_DIR / audio_filename
 
                     # Decode WAV bytes and write as OGG
-                    import wave
-
                     with wave.open(io.BytesIO(wav_bytes)) as wf:
                         frames = wf.readframes(wf.getnframes())
                         audio_data = np.frombuffer(frames, dtype=np.int16)
@@ -417,7 +418,7 @@ class Daemon:
                             subtype="VORBIS",
                         )
                     print(f"   💾 Audio saved: {audio_filename}")
-                except Exception as e:
+                except (OSError, RuntimeError, ValueError, wave.Error) as e:
                     print(f"   ⚠️  Failed to save audio: {e}")
                     audio_filename = None
 
@@ -437,7 +438,7 @@ class Daemon:
                         "audio_filename": audio_filename,
                     },
                 )
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - worker thread boundary: report and reset the UI
             if not self._cancelled:
                 print(f"   ❌ Transcription error: {e}")
                 self.highlight.hide()
@@ -542,14 +543,14 @@ class Daemon:
         print(f"\n   🔗 Waiting for server at {self._server_url}...")
         deadline = time.monotonic() + 180
         ready = False
-        last_error: Exception | None = None
+        last_error: httpx.HTTPError | None = None
         while time.monotonic() < deadline:
             try:
                 resp = httpx.get(f"{self._server_url}/api/health", timeout=2)
                 resp.raise_for_status()
                 ready = True
                 break
-            except Exception as e:
+            except httpx.HTTPError as e:
                 last_error = e
                 time.sleep(1)
         if not ready:

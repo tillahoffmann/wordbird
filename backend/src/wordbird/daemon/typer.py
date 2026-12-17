@@ -1,10 +1,13 @@
 """Type text into the currently focused application via clipboard paste."""
 
+import logging
 import threading
 import time
 
 import AppKit
 import Quartz
+
+logger = logging.getLogger(__name__)
 
 _KEYCODE_V = 9
 _KEYCODE_RETURN = 36
@@ -35,7 +38,7 @@ def _save_clipboard() -> tuple[list[tuple], int]:
             if data is not None:
                 items.append((ptype, data))
     except Exception:
-        pass
+        logger.debug("Failed to save clipboard", exc_info=True)
     return items, change_count
 
 
@@ -54,7 +57,7 @@ def _restore_clipboard(items: list[tuple], saved_change_count: int):
         for ptype, data in items:
             pb.setData_forType_(data, ptype)
     except Exception:
-        pass
+        logger.debug("Failed to restore clipboard", exc_info=True)
 
 
 def type_text(text: str):

@@ -21,11 +21,13 @@ def check_microphone() -> bool:
     """
     try:
         import sounddevice as sd
-
+    except OSError:  # PortAudio library missing
+        return False
+    try:
         sd.rec(int(0.01 * 16000), samplerate=16000, channels=1, dtype="float32")
         sd.wait()
         return True
-    except Exception:
+    except sd.PortAudioError:
         return False
 
 
